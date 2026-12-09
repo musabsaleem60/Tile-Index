@@ -93,7 +93,7 @@ class AccessoryService:
     
     @staticmethod
     def set_stock(branch_id, accessory_id, quantity):
-        """Set stock to a specific quantity"""
+        """Legacy SQLite only. Use recorded stock in/out for an authenticated session."""
         if quantity < 0:
             raise ValueError("Quantity cannot be negative")
         return AccessoryInventoryRepository.create_or_update(branch_id, accessory_id, quantity)

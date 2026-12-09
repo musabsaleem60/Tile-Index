@@ -31,6 +31,7 @@ class InventoryService:
     @staticmethod
     def add_stock(branch_id, product_id, grade, boxes, loose_pieces, rate_per_sqm, rate_per_box, rate_per_piece, user_id=None, dc_number=None):
         """Add stock to inventory (Stock IN)"""
+        # The signed-in desktop must use the recorded API. The fallback uses only local SQLite.
         if is_api_authenticated():
             data = api_client.post("/inventory/tiles/stock-in", {
                 "branch_id": branch_id,
@@ -121,6 +122,7 @@ class InventoryService:
     @staticmethod
     def deduct_stock(branch_id, product_id, grade, boxes, loose_pieces, user_id=None, notes=None, dc_number=None):
         """Deduct stock from inventory (Stock OUT)"""
+        # The signed-in desktop must use the recorded API. The fallback uses only local SQLite.
         if is_api_authenticated():
             data = api_client.post("/inventory/tiles/stock-out", {
                 "branch_id": branch_id,

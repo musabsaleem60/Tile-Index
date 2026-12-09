@@ -306,6 +306,9 @@ class SanitaryInventoryRepository:
 
     @staticmethod
     def create_or_update(branch_id, sanitary_product_id, quantity):
+        # Local SQLite only. Production adjustments must use the recorded API.
+        if is_api_authenticated():
+            raise ValueError("Use recorded stock in/out to change stock")
         """Create or update sanitary inventory"""
         conn = get_connection()
         cursor = conn.cursor()

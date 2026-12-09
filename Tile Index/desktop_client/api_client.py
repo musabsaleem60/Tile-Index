@@ -25,6 +25,9 @@ class ApiClient:
     def get(self, path: str, timeout: int | None = None):
         return self._request("GET", path, timeout=timeout)
 
+    def download(self, path: str):
+        return self._request("GET", path, binary=True)
+
     def post(self, path: str, payload: dict, timeout: int | None = None):
         return self._request("POST", path, payload, timeout=timeout)
 
@@ -46,10 +49,10 @@ class ApiClient:
         finally:
             self.timeout = previous
 
-    def _request(self, method: str, path: str, payload: dict | None = None, timeout: int | None = None):
+    def _request(self, method: str, path: str, payload: dict | None = None, timeout: int | None = None, *, binary=False):
         request_timeout = timeout or self.timeout
         body = None
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "*/*" if binary else "application/json"}
         debug_payment_request = method == "POST" and path.endswith("/payments")
         debug_remarks_request = method == "PATCH" and path.endswith("/remarks")
         debug_return_request = "/returns" in path
@@ -73,6 +76,8 @@ class ApiClient:
             print(f"[return-debug] request {method} {self.base_url}{path} payload={payload}")
         try:
             with urllib.request.urlopen(request, timeout=request_timeout) as response:
+                if binary:
+                    return response.read()
                 data = response.read().decode("utf-8")
                 if debug_payment_request:
                     print(f"[payment-debug] response {response.status} body={data}")

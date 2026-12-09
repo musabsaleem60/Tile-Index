@@ -96,6 +96,9 @@ class InventoryRepository:
     @staticmethod
     def create_or_update(inventory):
         """Create or update inventory record"""
+        # These methods write only to the legacy SQLite database.
+        if is_api_authenticated():
+            raise ValueError("Use recorded stock in/out to change stock")
         conn = get_connection()
         cursor = conn.cursor()
         
@@ -132,6 +135,9 @@ class InventoryRepository:
     @staticmethod
     def update_stock(branch_id, product_id, grade, boxes_delta, pieces_delta):
         """Update stock (add or subtract)"""
+        # These methods write only to the legacy SQLite database.
+        if is_api_authenticated():
+            raise ValueError("Use recorded stock in/out to change stock")
         conn = get_connection()
         cursor = conn.cursor()
         

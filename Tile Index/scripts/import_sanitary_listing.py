@@ -1,15 +1,13 @@
-"""Replace sanitary catalogue and inventory from the approved workbook."""
+"""Preview the historical sanitary listing workbook. Stock changes go through the API."""
 
 import argparse
 import json
-import os
 import re
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import load_workbook
-from sqlalchemy import MetaData, create_engine, delete, func, select
 
 
 SHEETS = {
@@ -89,112 +87,22 @@ def parse_workbook(path):
     return products, resolved_inventory
 
 
-def count(connection, table, where=None):
-    statement = select(func.count()).select_from(table)
-    if where is not None:
-        statement = statement.where(where)
-    return int(connection.scalar(statement))
-
-
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", type=Path)
-    parser.add_argument("--commit", action="store_true")
+    parser.add_argument("--commit", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise SystemExit("DATABASE_URL is not set")
+    if args.commit:
+        parser.error("The one-time replacement import is retired. Use sanitary Stock In/Out with the workbook reference.")
 
     products, inventory = parse_workbook(args.workbook)
-    engine = create_engine(database_url)
-    metadata = MetaData()
-    metadata.reflect(bind=engine)
-    sanitary_products = metadata.tables["sanitary_products"]
-    sanitary_inventory = metadata.tables["sanitary_inventory"]
-    sanitary_transactions = metadata.tables["sanitary_stock_transactions"]
-    invoice_items = metadata.tables["invoice_items"]
-    stock_transactions = metadata.tables["stock_transactions"]
-    branches = metadata.tables["branches"]
-
-    with engine.begin() as connection:
-        before = {
-            "sanitary_products": count(connection, sanitary_products),
-            "sanitary_inventory": count(connection, sanitary_inventory),
-            "sanitary_stock_transactions": count(connection, sanitary_transactions),
-            "invoice_item_references": count(connection, invoice_items, invoice_items.c.sanitary_product_id.is_not(None)),
-            "stock_transaction_references": count(connection, stock_transactions, stock_transactions.c.sanitary_product_id.is_not(None)),
-        }
-        expected = {
-            "sanitary_products": 112,
-            "sanitary_inventory": 1,
-            "sanitary_stock_transactions": 1,
-            "invoice_item_references": 0,
-            "stock_transaction_references": 0,
-        }
-        if before != expected:
-            raise RuntimeError(f"Pre-import state differs; expected {expected}, found {before}")
-
-        branch_ids = dict(connection.execute(select(branches.c.name, branches.c.id)).all())
-        missing_branches = {name for name, _ in SHEETS.values()} - branch_ids.keys()
-        if missing_branches:
-            raise RuntimeError(f"Missing branches: {sorted(missing_branches)}")
-
-        if not args.commit:
-            print(json.dumps({
-                "mode": "dry-run",
-                "before": before,
-                "products_to_create": len(products),
-                "inventory_to_create": len(inventory),
-                "zero_inventory": sum(quantity == 0 for quantity in inventory.values()),
-                "nonzero_inventory": sum(quantity > 0 for quantity in inventory.values()),
-            }, indent=2))
-            connection.rollback()
-            return
-
-        connection.execute(delete(sanitary_transactions))
-        connection.execute(delete(sanitary_inventory))
-        connection.execute(delete(sanitary_products))
-        product_ids = {}
-        for sequence, (key, product) in enumerate(products.items(), 1):
-            result = connection.execute(sanitary_products.insert().values(
-                company_name=product["company_name"],
-                product_category=product["product_category"],
-                color=product["color"],
-                purchase_price=0,
-                sale_price=float(product["sale_price"]),
-                sku=f"SAN-{sequence:06d}",
-            ).returning(sanitary_products.c.id))
-            product_ids[key] = result.scalar_one()
-
-        inventory_rows = []
-        for (key, sheet_name), quantity in inventory.items():
-            branch_name = SHEETS[sheet_name][0]
-            inventory_rows.append({
-                "branch_id": branch_ids[branch_name],
-                "sanitary_product_id": product_ids[key],
-                "quantity": quantity,
-            })
-        connection.execute(sanitary_inventory.insert(), inventory_rows)
-
-        after = {
-            "sanitary_products": count(connection, sanitary_products),
-            "sanitary_inventory": count(connection, sanitary_inventory),
-            "sanitary_stock_transactions": count(connection, sanitary_transactions),
-        }
-        if after != {
-            "sanitary_products": 211,
-            "sanitary_inventory": 362,
-            "sanitary_stock_transactions": 0,
-        }:
-            raise RuntimeError(f"Post-import count mismatch: {after}")
-        print(json.dumps({
-            "mode": "commit",
-            "before": before,
-            "after": after,
-            "zero_inventory": sum(quantity == 0 for quantity in inventory.values()),
-            "nonzero_inventory": sum(quantity > 0 for quantity in inventory.values()),
-        }, indent=2))
-    engine.dispose()
+    print(json.dumps({
+        "mode": "workbook preview",
+        "products": len(products),
+        "inventory_rows": len(inventory),
+        "zero_inventory": sum(quantity == 0 for quantity in inventory.values()),
+        "nonzero_inventory": sum(quantity > 0 for quantity in inventory.values()),
+    }, indent=2))
 
 
 if __name__ == "__main__":

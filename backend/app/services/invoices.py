@@ -181,7 +181,7 @@ def _build_tile_item(db: Session, invoice: Invoice, requested_item, user: User) 
     if not requested_item.product_id or not requested_item.grade:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tile product and grade are required")
 
-    product = db.get(Product, requested_item.product_id)
+    product = db.get(Product, requested_item.product_id, with_for_update={"read": True})
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 

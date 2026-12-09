@@ -1,4 +1,5 @@
 ﻿from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -7,6 +8,7 @@
     Integer,
     JSON,
     Numeric,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -604,6 +606,26 @@ class SanitaryStockTransaction(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     transaction_date: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class StockLedgerOpening(Base):
+    __tablename__ = "stock_ledger_opening"
+
+    category: Mapped[str] = mapped_column(String(24))
+    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id", name="fk_sl_open_branch"))
+    product_id: Mapped[int] = mapped_column(Integer)
+    grade: Mapped[str] = mapped_column(String(80), server_default="")
+    opening_qty: Mapped[int] = mapped_column(BigInteger)
+    as_of: Mapped[DateTime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        PrimaryKeyConstraint("category", "product_id", "branch_id", "grade", name="pk_sl_open"),
+        CheckConstraint(
+            "category IN ('tile', 'accessory', 'loose_pcs', 'sanitary', 'master_sanitary')",
+            name="ck_sl_open_cat",
+        ),
+    )
 
 
 class ActivityLog(Base):

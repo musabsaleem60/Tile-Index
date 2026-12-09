@@ -3,7 +3,7 @@
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select, text
-from app.api import activity_log, auth, catalog, inventory, invoices, loose_pcs, master_sanitary, rates, reports, returns, stock, updates
+from app.api import activity_log, auth, catalog, inventory, invoices, loose_pcs, master_sanitary, rates, reports, returns, stock, stock_ledger, updates
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.entities import TileRate
@@ -61,5 +61,6 @@ app.include_router(returns.router)
 app.include_router(rates.router)
 app.include_router(reports.router)
 app.include_router(stock.router)
+app.include_router(stock_ledger.router)
 app.include_router(updates.router)
 

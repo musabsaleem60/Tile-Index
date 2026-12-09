@@ -214,6 +214,9 @@ class AccessoryInventoryRepository:
     
     @staticmethod
     def create_or_update(branch_id, accessory_id, quantity):
+        # Local SQLite only. Production adjustments must use the recorded API.
+        if is_api_authenticated():
+            raise ValueError("Use recorded stock in/out to change stock")
         """Create or update accessory inventory"""
         conn = get_connection()
         cursor = conn.cursor()

@@ -100,7 +100,7 @@ class SanitaryService:
 
     @staticmethod
     def set_stock(branch_id, sanitary_product_id, quantity):
-        """Set stock to a specific quantity"""
+        """Legacy SQLite only. Use recorded stock in/out for an authenticated session."""
         if quantity < 0:
             raise ValueError("Quantity cannot be negative")
         return SanitaryInventoryRepository.create_or_update(branch_id, sanitary_product_id, quantity)

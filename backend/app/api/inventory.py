@@ -67,7 +67,7 @@ def tile_stock_in(payload: StockInRequest, db: Session = Depends(get_db), curren
     if payload.boxes == 0 and payload.loose_pieces == 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Stock quantity is required")
 
-    product = db.get(Product, payload.product_id)
+    product = db.get(Product, payload.product_id, with_for_update={"read": True})
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
@@ -129,7 +129,7 @@ def tile_stock_out(payload: StockInRequest, db: Session = Depends(get_db), curre
     if payload.boxes == 0 and payload.loose_pieces == 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Stock quantity is required")
 
-    product = db.get(Product, payload.product_id)
+    product = db.get(Product, payload.product_id, with_for_update={"read": True})
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
@@ -293,6 +293,12 @@ def list_sanitary_inventory(branch_id: int, db: Session = Depends(get_db), curre
     return db.scalars(select(SanitaryInventory).where(SanitaryInventory.branch_id == branch_id)).all()
 
 
+def _sanitary_stock_note(payload: SimpleQuantityRequest) -> str | None:
+    # The original sanitary transaction table stores reference details in its notes column.
+    details = [value for value in (_clean_dc_number(payload.dc_number), payload.notes) if value]
+    return " / ".join(details) or None
+
+
 @router.post("/sanitary/{sanitary_product_id}/stock-in", response_model=SanitaryInventoryOut)
 def sanitary_stock_in(
     sanitary_product_id: int,
@@ -317,7 +323,7 @@ def sanitary_stock_in(
         sanitary_product_id=sanitary_product_id,
         transaction_type="IN",
         quantity=payload.quantity,
-        notes=payload.notes,
+        notes=_sanitary_stock_note(payload),
     ))
     write_audit_log(db, current_user, "Sanitary Stock IN", {"sanitary_product_id": sanitary_product_id, **payload.model_dump()}, payload.branch_id)
     db.commit()
@@ -349,7 +355,7 @@ def sanitary_stock_out(
         sanitary_product_id=sanitary_product_id,
         transaction_type="OUT",
         quantity=payload.quantity,
-        notes=payload.notes,
+        notes=_sanitary_stock_note(payload),
     ))
     write_audit_log(db, current_user, "Sanitary Stock OUT", {"sanitary_product_id": sanitary_product_id, **payload.model_dump()}, payload.branch_id)
     db.commit()

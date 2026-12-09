@@ -15,6 +15,7 @@ from ui.invoice_window import InvoiceWindow
 from ui.invoice_search_window import InvoiceSearchWindow
 from ui.returns_window import ReturnsWindow
 from ui.stock_overview_window import StockOverviewWindow
+from ui.stock_ledger_window import StockLedgerWindow
 from ui.report_window import ReportWindow
 from services.auth_service import AuthenticationService
 from desktop_client.session import get_update_warning
@@ -220,6 +221,7 @@ class MainWindow:
         buttons = [
             ("Inventory Management", COLORS["primary"], COLORS["primary_hover"], self.open_inventory),
             ("Stock Overview", COLORS["search"], COLORS["search_hover"], self.open_stock_overview),
+            ("Stock Ledger", COLORS["search"], COLORS["search_hover"], self.open_stock_ledger),
             ("Accessories", COLORS["accessory"], COLORS["accessory_hover"], self.open_accessories),
             ("Sanitary", COLORS["accessory"], COLORS["accessory_hover"], self.open_sanitary),
             ("Loose Pcs", COLORS["accessory"], COLORS["accessory_hover"], self.open_loose_pcs),
@@ -301,6 +303,18 @@ class MainWindow:
             height=32,
             corner_radius=SIZES["corner_radius"],
         ).pack(side=tk.LEFT, padx=10, pady=6)
+        ctk.CTkButton(
+            self.nav_bar,
+            text="Stock Ledger",
+            command=self.open_stock_ledger,
+            fg_color=COLORS["search"],
+            hover_color=COLORS["search_hover"],
+            text_color=COLORS["text"],
+            font=FONTS["small_bold"],
+            width=122,
+            height=32,
+            corner_radius=SIZES["corner_radius"],
+        ).pack(side=tk.LEFT, padx=(0, 10), pady=6)
 
     def clear_content(self):
         """Clear current view in content frame"""
@@ -319,7 +333,7 @@ class MainWindow:
         self.root.title(APP_TITLE)
         self.home_scroll_container.pack(fill=tk.BOTH, expand=True)
 
-    def switch_view(self, view_class, *args, **kwargs):
+    def switch_view(self, view_class, *args, scroll=True, **kwargs):
         """Switch current view to a new frame-based view with scrolling support"""
         self.clear_content()
         self.nav_bar.pack(fill=tk.X, side=tk.TOP)
@@ -328,6 +342,28 @@ class MainWindow:
         container = ctk.CTkFrame(self.content_frame, fg_color=COLORS["app_bg"], corner_radius=0)
         container.pack(fill=tk.BOTH, expand=True)
 
+        view_parent = self.scrollable_view_frame(container) if scroll else container
+
+        # Initialize the view class into the scrollable frame. A constructor
+        # failure must remain visible instead of leaving an empty content area.
+        try:
+            self.current_view = view_class(view_parent, *args, **kwargs)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            self.current_view = None
+            ctk.CTkLabel(
+                view_parent,
+                text=f"Could not open this screen.\n\n{exc}",
+                font=FONTS["body_bold"],
+                text_color=COLORS["danger"],
+                justify=tk.CENTER,
+                wraplength=720,
+            ).pack(fill=tk.X, padx=40, pady=60)
+            messagebox.showerror("Screen Error", f"Could not open this screen:\n\n{exc}")
+
+    @staticmethod
+    def scrollable_view_frame(container):
         canvas = tk.Canvas(container, bg=COLORS["app_bg"], highlightthickness=0)
         scrollbar = ctk.CTkScrollbar(container, orientation="vertical", command=canvas.yview)
         scrollable_frame = tk.Frame(canvas, bg=COLORS["app_bg"])
@@ -360,24 +396,7 @@ class MainWindow:
 
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-
-        # Initialize the view class into the scrollable frame. A constructor
-        # failure must remain visible instead of leaving an empty content area.
-        try:
-            self.current_view = view_class(scrollable_frame, *args, **kwargs)
-        except Exception as exc:
-            import traceback
-            traceback.print_exc()
-            self.current_view = None
-            ctk.CTkLabel(
-                scrollable_frame,
-                text=f"Could not open this screen.\n\n{exc}",
-                font=FONTS["body_bold"],
-                text_color=COLORS["danger"],
-                justify=tk.CENTER,
-                wraplength=720,
-            ).pack(fill=tk.X, padx=40, pady=60)
-            messagebox.showerror("Screen Error", f"Could not open this screen:\n\n{exc}")
+        return scrollable_frame
 
     def open_inventory(self):
         """Open inventory management within the same window"""
@@ -404,6 +423,9 @@ class MainWindow:
     def open_stock_overview(self):
         """Open read-only stock overview within the same window"""
         self.switch_view(StockOverviewWindow, self.current_user)
+
+    def open_stock_ledger(self):
+        self.switch_view(StockLedgerWindow, self.current_user, scroll=False)
 
     def open_reports(self):
         """Open reports within the same window."""
