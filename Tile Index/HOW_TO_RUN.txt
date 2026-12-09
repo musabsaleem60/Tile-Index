@@ -13,9 +13,7 @@ METHOD 1: Using Command Prompt / PowerShell
    python main.py
 
 4. The application window will open automatically!
-5. Login with:
-   Username: musab
-   Password: musab123
+5. Sign in with your Tile Index API account.
 
 
 METHOD 2: Using Python IDLE

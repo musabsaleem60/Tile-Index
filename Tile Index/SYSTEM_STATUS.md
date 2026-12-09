@@ -59,9 +59,8 @@ All modules import successfully:
 python main.py
 ```
 
-### Default Login Credentials
-- **Username:** `musab`
-- **Password:** `musab123`
+### Sign-in
+Use your Tile Index API account.
 
 ### Run System Tests
 ```bash

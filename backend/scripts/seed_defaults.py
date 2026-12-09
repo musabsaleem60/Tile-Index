@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy import select
 from app.core.security import hash_password
 from app.db.session import SessionLocal
@@ -56,10 +58,11 @@ def main():
             if not db.scalar(select(Branch).where(Branch.code == code)):
                 db.add(Branch(name=name, code=code))
 
-        if not db.scalar(select(User).where(User.username == "musab")):
+        admin_password = os.environ.get("TILE_INDEX_BOOTSTRAP_ADMIN_PASSWORD")
+        if admin_password and not db.scalar(select(User).where(User.username == "musab")):
             db.add(User(
                 username="musab",
-                password_hash=hash_password("musab123"),
+                password_hash=hash_password(admin_password),
                 role="admin",
                 is_active=True,
             ))

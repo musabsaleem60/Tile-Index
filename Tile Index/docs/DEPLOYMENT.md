@@ -22,6 +22,9 @@ python -m scripts.seed_defaults
 uvicorn app.main:app --reload
 ```
 
+Set TILE_INDEX_BOOTSTRAP_ADMIN_PASSWORD before seeding if the database needs its initial administrator.
+
+
 Health check:
 
 ```text

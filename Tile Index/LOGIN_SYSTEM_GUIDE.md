@@ -4,10 +4,9 @@
 
 A comprehensive login system with role-based access control has been successfully added to the Tile Index Inventory & Billing System.
 
-## 🔐 Default Admin Credentials
+## 🔐 Administrator sign-in
 
-**Username:** `musab`  
-**Password:** `musab123`
+The desktop uses your Tile Index API account. To provision a fresh local SQLite admin, set TILE_INDEX_LOCAL_ADMIN_PASSWORD before database initialization.
 
 *Note: The admin password can be changed from the User Management window after login.*
 
@@ -127,8 +126,7 @@ A comprehensive login system with role-based access control has been successfull
 ### First Time Setup
 1. Run `python main.py`
 2. Database initializes automatically
-3. Default admin user created (musab/musab123)
-4. Login screen appears
+3. The desktop opens the API sign-in screen
 
 ### Daily Usage
 1. **Login:** Enter username and password

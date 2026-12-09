@@ -404,17 +404,17 @@ def init_database():
         VALUES (?, ?, ?, ?, ?, ?)
     """, sanitary_products)
     
-    # Create default admin user (password: musab123)
-    # Using simple hash for demonstration (in production, use bcrypt or similar)
-    import hashlib
-    default_password = "musab123"
-    password_hash = hashlib.sha256(default_password.encode()).hexdigest()
-    
-    cursor.execute("""
-        INSERT OR IGNORE INTO users (username, password_hash, role, is_active)
-        VALUES (?, ?, ?, ?)
-    """, ('musab', password_hash, 'admin', 1))
-    
+    # Local SQLite administration is an explicit setup step.
+    local_admin_password = os.environ.get("TILE_INDEX_LOCAL_ADMIN_PASSWORD")
+    if local_admin_password:
+        import hashlib
+
+        password_hash = hashlib.sha256(local_admin_password.encode()).hexdigest()
+        cursor.execute("""
+            INSERT OR IGNORE INTO users (username, password_hash, role, is_active)
+            VALUES (?, ?, ?, ?)
+        """, ("musab", password_hash, "admin", 1))
+
     conn.commit()
     conn.close()
     return db_path

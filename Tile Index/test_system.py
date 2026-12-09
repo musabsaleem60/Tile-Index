@@ -6,6 +6,8 @@ import sys
 import traceback
 import os
 import tempfile
+from secrets import token_urlsafe
+from unittest.mock import patch
 
 
 _TEST_DATA_DIR = None
@@ -65,13 +67,18 @@ def test_auth():
         from services.auth_service import AuthenticationService
         from repositories.user_repository import UserRepository
         
-        # Check default admin
+        password = os.environ.get("TILE_INDEX_LOCAL_ADMIN_PASSWORD")
+        if not password:
+            print("AUTH: FAIL - No smoke-test credential configured")
+            return False
+
+        # Check the admin seeded into the test SQLite database.
         user = UserRepository.get_by_username('musab')
         if user:
             print(f"AUTH: OK - Default admin user found: {user.username}")
             # Test login
             try:
-                logged_user = AuthenticationService.login('musab', 'musab123')
+                logged_user = AuthenticationService.login('musab', password)
                 print(f"LOGIN: OK - Login successful: {logged_user.username} ({logged_user.role})")
             except Exception as e:
                 print(f"LOGIN: FAILED - {e}")
@@ -141,12 +148,14 @@ def main():
     print("Tile Index System - Component Test")
     print("=" * 60)
     
-    results = []
-    results.append(("Database", test_database()))
-    results.append(("Branches", test_branches()))
-    results.append(("Imports", test_imports()))
-    results.append(("Authentication", test_auth()))
-    
+    with patch.dict(os.environ, {"TILE_INDEX_LOCAL_ADMIN_PASSWORD": token_urlsafe(24)}):
+        results = []
+        results.append(("Database", test_database()))
+        results.append(("Branches", test_branches()))
+        results.append(("Imports", test_imports()))
+        results.append(("Authentication", test_auth()))
+
+
     print("\n" + "=" * 60)
     print("Test Results Summary")
     print("=" * 60)
@@ -163,7 +172,6 @@ def main():
     if all_passed:
         print("SYSTEM STATUS: OK - All tests passed! System is ready to use.")
         print("\nTo start the application, run: python main.py")
-        print("Default login: musab / musab123")
     else:
         print("SYSTEM STATUS: FAILED - Some tests failed. Please check the errors above.")
     print("=" * 60)
