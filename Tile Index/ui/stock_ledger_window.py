@@ -96,9 +96,10 @@ class StockLedgerWindow:
             ("branch", "Branch", 132), ("grade", "Grade", 100), ("category", "Category", 104), ("ref", "Reference", 238),
             ("in", "Qty In", 94), ("out", "Qty Out", 94), ("grade_qty", "Grade balance", 105),
             ("branch_qty", "Branch balance", 106), ("total_qty", "All branches", 106),
-            ("user", "User", 85), ("rate", "Rate", 190), ("total", "Line total", 105),
+            ("user", "User", 85), ("rate", "Rate", 340), ("total", "Line total", 135),
         )
         self.tree = ttk.Treeview(table, columns=[col for col, _, _ in columns], show="headings")
+        self.tree.column("#0", width=0, minwidth=0, stretch=False)
         for col, heading, width in columns:
             self.tree.heading(col, text=heading)
             self.tree.column(col, width=width, minwidth=width, stretch=False)
@@ -198,12 +199,15 @@ class StockLedgerWindow:
         else:
             self.summary.configure(text="Select a product to see opening, closing and live stock.", text_color=COLORS["text_muted"])
 
+        filters_changed = params != self.applied_filters
         self.applied_filters = params.copy()
         self.offset = offset
         self.tree.delete(*self.tree.get_children())
         self.references = {}
         for row in data["entries"]:
             self.insert_row(row, "branch_id" not in params)
+        if filters_changed:
+            self.tree.xview_moveto(0)
         self.tree.yview_moveto(0)
         self.reference.configure(text="")
         count = len(data["entries"])
@@ -239,7 +243,7 @@ class StockLedgerWindow:
             return quantity(row[key], category, pack)
 
         rates = [
-            format_currency(row[key]) + unit
+            format_currency(row[key], grouping=True) + unit
             for key, unit in (("unit_price", ""), ("rate_per_box", "/box"), ("rate_per_piece", "/pc"))
             if row[key] is not None
         ]
@@ -250,8 +254,8 @@ class StockLedgerWindow:
             format_business_datetime(row["occurred_at"]), row["product"], row["movement"], row["branch"],
             row["grade"], CATEGORY_LABELS[category], reference, qty("qty_in"), qty("qty_out"),
             qty("grade_balance") if category == "tile" else "", qty("branch_balance"),
-            qty("total_balance") if all_branches else "", row["username"] or "", " / ".join(rates),
-            format_currency(row["line_total"]) if row["line_total"] is not None else "",
+            qty("total_balance") if all_branches else "", row["username"] or "", "  |  ".join(rates),
+            format_currency(row["line_total"], grouping=True) if row["line_total"] is not None else "",
         ))
         self.references[identity] = reference
 

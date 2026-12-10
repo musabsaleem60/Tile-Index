@@ -26,5 +26,6 @@ def format_amount(value) -> str:
     return f"{normalize_display_amount(value):.2f}"
 
 
-def format_currency(value) -> str:
-    return f"Rs. {format_amount(value)}"
+def format_currency(value, *, grouping=False) -> str:
+    amount = f"{normalize_display_amount(value):,.2f}" if grouping else format_amount(value)
+    return f"Rs. {amount}"
