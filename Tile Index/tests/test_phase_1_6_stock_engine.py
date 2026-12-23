@@ -259,6 +259,7 @@ class BackendStockEngineTests(unittest.TestCase):
         self.assertEqual((stock.boxes, stock.loose_pieces), (0, 25))
 
     def test_backend_box_order_can_be_fulfilled_from_loose_stock(self):
+        from app.models.entities import TileRate, TileSize
         from app.services.invoices import _build_tile_item
 
         stock = self.Inventory(
@@ -271,13 +272,18 @@ class BackendStockEngineTests(unittest.TestCase):
             rate_per_box=1200,
             rate_per_piece=100,
         )
-        self.db.add(stock)
+        self.db.add_all([
+            stock,
+            TileSize(tile_size="10x20", pieces_per_box=12, area_per_box=1.53),
+            TileRate(tile_size="10x20", grade="G1 Prime", rate_per_meter=1200 / 1.53),
+        ])
         self.db.commit()
 
         item = _build_tile_item(
             self.db,
-            self.branch.id,
-            SimpleNamespace(product_id=self.product.id, grade="G1 Prime", boxes=2, loose_pieces=0),
+            SimpleNamespace(branch_id=self.branch.id, invoice_number="TB-TEST"),
+            SimpleNamespace(product_id=self.product.id, grade="G1 Prime", boxes=2, loose_pieces=0,
+                            source_branch_id=None),
             self.user,
         )
 

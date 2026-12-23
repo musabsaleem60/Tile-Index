@@ -17,6 +17,16 @@ from ui.activity_log_window import ActivityLogWindow, DEFAULT_ACTIONS
 
 
 class ActivityLogRedesignTests(unittest.TestCase):
+    def test_product_edit_displays_previous_and_new_sizes(self):
+        activity = SimpleNamespace(
+            action_type="Product Edited",
+            action_details=json.dumps({
+                "name": "Ivory tile", "tile_size": "12x24",
+                "old_tile_size": "12X24", "new_tile_size": "12x24",
+            }),
+        )
+        self.assertIn("Size changed from 12X24 to 12x24", format_activity_details(activity))
+
     def test_named_activity_routes_precede_numeric_catch_all(self):
         backend_route = Path(__file__).resolve().parents[2] / "backend" / "app" / "api" / "activity_log.py"
         source = backend_route.read_text(encoding="utf-8-sig")

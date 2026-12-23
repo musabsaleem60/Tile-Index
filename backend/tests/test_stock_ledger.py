@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+import json
 import os
 from types import SimpleNamespace
 
@@ -12,15 +13,16 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "stock-ledger-test")
 
 from sqlalchemy.orm import Session
-from app.api import catalog, inventory, loose_pcs, master_sanitary, stock_ledger as api
+from app.api import catalog, inventory, loose_pcs, master_sanitary, rates, stock, stock_ledger as api
 from app.models.base import Base
 from app.models.entities import (
-    Accessory, AccessoryInventory, Branch, Inventory, Invoice, LoosePcsProduct,
-    MasterSanitaryInventory, MasterSanitaryProduct, Product, ProductClientCode,
+    Accessory, AccessoryInventory, ActivityLog, Branch, Inventory, Invoice, LoosePcsProduct,
+    MasterSanitaryInventory, MasterSanitaryProduct, Product, ProductClientCode, ProductRateOverride, ReturnExchangeItem,
     SanitaryInventory, SanitaryProduct, StockLedgerOpening, StockTransaction, TileRate, TileSize, User,
 )
 from app.schemas.common import InvoiceCreate, InvoiceReturnCreate, ProductIn, SimpleQuantityRequest, StockInRequest
 from app.services import invoices, returns, stock_ledger as ledger
+from app.services.tile_pricing import canonical_tile_size, resolve_tile_price
 from scripts.build_ledger_openings import snapshot
 
 
@@ -105,6 +107,71 @@ def receive_return(db, category, invoice, qty, date, exchange_qty=0):
         exchange_items=[item(category, exchange_qty, 2)] if exchange_qty else [],
     ), db.get(User, 1))
     db.commit()
+
+
+def test_product_size_is_canonical_on_create_and_edit_with_audit(engine):
+    with Session(engine) as db:
+        user = db.get(User, 1)
+        values = dict(name="New tile", area_per_box=1.5, pieces_per_box=5)
+        product = catalog.create_product(ProductIn(**values, tile_size=" 12 X 24 "), db, user)
+        assert product.tile_size == "12x24"
+
+        product.tile_size = "12X24"  # Existing catalogue entry from before size normalization.
+        db.commit()
+        edited = catalog.update_product(product.id, ProductIn(**values, tile_size="12 x24"), db, user)
+        assert (edited.tile_size, edited.pieces_per_box, edited.area_per_box) == ("12x24", 5, 1.5)
+        audit = db.scalar(select(ActivityLog).where(ActivityLog.action_type == "Product Edited"))
+        details = json.loads(audit.action_details)
+        assert (details["old_tile_size"], details["new_tile_size"]) == ("12X24", "12x24")
+        status = rates.size_status("12 X 24", db, user)
+        assert status["tile_size"] == "12x24"
+        assert status["missing_grades"] == ["G2 Standard", "G3 Regular"]
+
+
+def test_numeric_size_normalization_preserves_distinct_or_ambiguous_labels():
+    labels = ["24x24", "24x24 HPP", "12x24", "12X24"]
+    assert canonical_tile_size("24 X 24", labels) == "24x24"
+    assert canonical_tile_size("24x24 HPP", labels) == "24x24 HPP"
+    assert canonical_tile_size("12 x 24", labels) == "12 x 24"
+    assert canonical_tile_size("12X24", labels) == "12X24"
+    assert canonical_tile_size("24 x 12", labels) == "24 x 12"
+
+
+def test_legacy_numeric_size_rate_works_on_sale_and_exchange(engine):
+    with Session(engine) as db:
+        product = db.get(Product, 1)
+        product.tile_size = "12 X 24"
+        db.commit()
+        adjust(db, "tile", "in", 2, 30)
+        date = datetime.now(timezone.utc)
+        invoice = sell(db, "tile", 8, 2, date)
+        assert (invoice.items[0].rate_per_box, invoice.items[0].rate_per_piece) == (150, 30)
+        receive_return(db, "tile", invoice, 2, date + timedelta(seconds=1), exchange_qty=3)
+        replacement = db.scalar(select(ReturnExchangeItem))
+        assert (replacement.rate_per_box, replacement.rate_per_piece) == (150, 30)
+
+        product.tile_size = "12x24 HPP"
+        db.flush()
+        assert resolve_tile_price(db, product, GRADE) is None
+
+
+def test_overview_keeps_stocked_grades_with_missing_rates(engine):
+    with Session(engine) as db:
+        db.get(Product, 1).tile_size = "12 X 24"
+        db.add_all([
+            Inventory(product_id=1, branch_id=1, grade="G3 Regular", boxes=2, loose_pieces=1),
+            Inventory(product_id=1, branch_id=1, grade=GRADE, boxes=1, loose_pieces=0),
+            ProductRateOverride(product_id=1, grade=GRADE, rate_per_meter=120),
+        ])
+        db.commit()
+        user = db.get(User, 1)
+        rows = stock.stock_overview(item_type="tiles", branch_id=1, db=db, _=user)["tiles"]
+        by_grade = {row["grade"]: row for row in rows}
+        assert (by_grade[GRADE]["rate_per_box"], by_grade[GRADE]["rate_source"]) == (180, "override")
+        regular = by_grade["G3 Regular"]
+        assert regular["total_pieces"] == 11
+        assert regular["rate_missing"] is True
+        assert regular["rate_per_piece"] is None
 
 
 @pytest.mark.parametrize("category", list(FIELDS))

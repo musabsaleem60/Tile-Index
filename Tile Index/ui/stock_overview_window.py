@@ -237,7 +237,7 @@ class StockOverviewWindow:
             widths = {
                 "product": 420,
                 "size": 80,
-                "grade": 110,
+                "grade": 180,
                 "total_boxes": 95,
                 "total_loose": 95,
                 "total_pieces": 100,
@@ -340,10 +340,13 @@ class StockOverviewWindow:
             iid = str(index)
             self.rows_by_iid[iid] = row
             if self.active_tab == "tiles":
+                grade = row.get("grade", "")
+                if row.get("rate_missing"):
+                    grade = f"{grade} (rate missing)"
                 values = (
                     row.get("product", ""),
                     row.get("size", ""),
-                    row.get("grade", ""),
+                    grade,
                     self.format_int(row.get("total_boxes")),
                     self.format_int(row.get("total_loose_pieces")),
                     self.format_int(row.get("total_pieces")),

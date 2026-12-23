@@ -20,6 +20,7 @@ from app.models.entities import (
 )
 from app.services.accessory_labels import accessory_display_label
 from app.services.tile_pricing import (
+    canonical_tile_size,
     load_tile_price_context,
     resolve_tile_price,
     resolve_tile_price_from_context,
@@ -309,7 +310,12 @@ def _tile_rows(db: Session, branches, search_text: str, branch_id: int | None, g
     for product in products:
         if search_text and search_text not in product.name.lower() and search_text not in product.tile_size.lower():
             continue
-        grades = sorted(grades_by_size.get(product.tile_size) or inventory_grades_by_product.get(product.id, set()))
+        size = canonical_tile_size(product.tile_size, price_context.sizes)
+        grades = sorted(
+            grades_by_size.get(product.tile_size, set())
+            | grades_by_size.get(size, set())
+            | inventory_grades_by_product.get(product.id, set())
+        )
         if grade_filter:
             grades = [g for g in grades if g == grade_filter]
         for grade in grades:

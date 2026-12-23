@@ -17,6 +17,7 @@ from app.schemas.common import (
     SanitaryProductOut,
 )
 from app.services.audit import write_audit_log
+from app.services.tile_pricing import registered_tile_size
 
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -46,10 +47,12 @@ def list_products(db: Session = Depends(get_db), _: User = Depends(get_current_u
 
 @router.post("/products", response_model=ProductOut, dependencies=[Depends(require_product_manager)])
 def create_product(payload: ProductIn, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    product = Product(**payload.model_dump())
+    values = payload.model_dump()
+    values["tile_size"] = registered_tile_size(db, payload.tile_size)
+    product = Product(**values)
     db.add(product)
     db.flush()
-    write_audit_log(db, current_user, "Product Added", payload.model_dump(), current_user.branch_id, product_id=product.id)
+    write_audit_log(db, current_user, "Product Added", values, current_user.branch_id, product_id=product.id)
     db.commit()
     db.refresh(product)
     return product
@@ -67,9 +70,16 @@ def update_product(product_id: int, payload: ProductIn, db: Session = Depends(ge
         has_history = db.scalar(select(StockTransaction.id).where(StockTransaction.product_id == product_id).limit(1))
         if has_stock or has_history:
             raise HTTPException(status_code=409, detail="Pieces per box cannot change after stock has been recorded")
-    for key, value in payload.model_dump().items():
+    values = payload.model_dump()
+    values["tile_size"] = registered_tile_size(db, payload.tile_size)
+    previous_size = product.tile_size
+    for key, value in values.items():
         setattr(product, key, value)
-    write_audit_log(db, current_user, "Product Edited", {"product_id": product_id, **payload.model_dump()}, current_user.branch_id, product_id=product_id)
+    write_audit_log(
+        db, current_user, "Product Edited",
+        {"product_id": product_id, **values, "old_tile_size": previous_size, "new_tile_size": product.tile_size},
+        current_user.branch_id, product_id=product_id,
+    )
     db.commit()
     db.refresh(product)
     return product

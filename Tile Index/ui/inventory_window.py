@@ -428,18 +428,41 @@ class InventoryWindow:
             if status.get("complete_rate_card"):
                 return True
             missing = ", ".join(status.get("missing_grades") or [])
-            message = (
-                f"Tile size '{tile_size}' has no complete rate card.\n\n"
-                "This product can be saved, but it cannot be billed until rates are added."
-            )
+            size = status.get("tile_size", tile_size)
+            message = f"The rate card for '{size}' is incomplete."
+            if not status.get("size_exists"):
+                message = f"Tile size '{size}' is not registered as active in Rate Management."
             if missing:
                 message += f"\n\nMissing rates: {missing}"
-            message += "\n\nContinue?"
+            message += (
+                "\n\nYou can save the product. Billing a grade requires an active size rate "
+                "or a product rate override.\n\nSave this product?"
+            )
             return messagebox.askyesno("Missing Rate Card", message)
         except ApiClientError:
             return True
         except Exception:
             return True
+
+    def confirm_stock_in_rate(self, product, grade):
+        if not is_api_authenticated():
+            return True
+        params = urlencode({"item_type": "tile", "product_id": product.id, "grade": grade})
+        try:
+            item = api_client.get(f"/stock/item?{params}")["item"]
+        except ApiClientError:
+            return messagebox.askyesno(
+                "Rate Check Unavailable",
+                "The billing rate could not be checked. Save this stock receipt anyway?",
+            )
+        if item.get("rate_missing") or item.get("rate_per_box") is None or item.get("rate_per_piece") is None:
+            return messagebox.askyesno(
+                "Missing Billing Rate",
+                f"{product.name} ({product.tile_size}, {grade}) has no billing rate.\n\n"
+                "Stock can be received now. This grade needs a size rate or product override "
+                "before it can be billed.\n\nSave this stock receipt?",
+            )
+        return True
     
     def edit_selected_product(self):
         """Load selected product into form for editing"""
@@ -573,6 +596,8 @@ class InventoryWindow:
             dc_number = self.stock_in_dc_entry.get().strip()
             if boxes == 0 and loose_pieces == 0:
                 raise ValueError("Please enter at least some stock quantity")
+            if not self.confirm_stock_in_rate(selected_product, grade):
+                return
             
             InventoryService.add_stock(
                 self.selected_branch_id,

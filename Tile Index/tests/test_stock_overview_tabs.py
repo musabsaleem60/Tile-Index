@@ -1,11 +1,23 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from ui.inventory_window import InventoryWindow
 from ui.stock_overview_window import StockOverviewWindow
 
 
 class StockOverviewTabTests(unittest.TestCase):
+    def test_stocked_grade_is_labelled_when_the_rate_is_missing(self):
+        window = SimpleNamespace(
+            active_tab="tiles", rows_by_iid={}, tree=Mock(), status_label=Mock(),
+            tiles=[{"product": "Ivory tile", "grade": "G3 Regular", "rate_missing": True}],
+            accessories=[], sanitary=[], loose_pcs=[], master_sanitary=[],
+            format_int=lambda value: value or 0, clear_breakdown=Mock(),
+        )
+        window.tree.get_children.return_value = []
+        StockOverviewWindow.populate_table(window)
+        self.assertEqual(window.tree.insert.call_args.kwargs["values"][2], "G3 Regular (rate missing)")
+
     def test_each_tab_switch_reconfigures_and_refreshes_live_data(self):
         calls = []
         window = SimpleNamespace(
@@ -90,6 +102,32 @@ class StockOverviewTabTests(unittest.TestCase):
         window.active_tab = "tiles"
         StockOverviewWindow.refresh_data(window)
         self.assertEqual(len(window.tiles), 10)
+
+
+class TileRateWarningTests(unittest.TestCase):
+    @patch("ui.inventory_window.is_api_authenticated", return_value=True)
+    @patch("ui.inventory_window.api_client.get")
+    @patch("ui.inventory_window.messagebox.askyesno", return_value=False)
+    def test_stock_in_warns_for_the_selected_grade_and_honours_cancel(self, ask, get, _authenticated):
+        product = SimpleNamespace(id=10, name="Ivory tile", tile_size="12x24")
+        get.return_value = {"item": {"rate_missing": True}}
+        self.assertFalse(InventoryWindow.confirm_stock_in_rate(None, product, "G3 Regular"))
+        self.assertIn("grade=G3+Regular", get.call_args.args[0])
+        self.assertIn("Ivory tile (12x24, G3 Regular)", ask.call_args.args[1])
+
+        ask.reset_mock()
+        get.return_value = {"item": {"rate_per_box": 150, "rate_per_piece": 30, "rate_source": "override"}}
+        self.assertTrue(InventoryWindow.confirm_stock_in_rate(None, product, "G3 Regular"))
+        ask.assert_not_called()
+
+    @patch("ui.inventory_window.is_api_authenticated", return_value=True)
+    @patch("ui.inventory_window.api_client.get")
+    @patch("ui.inventory_window.messagebox.askyesno", return_value=True)
+    def test_product_setup_names_the_missing_grades(self, ask, get, _authenticated):
+        get.return_value = {"tile_size": "12x24", "size_exists": True, "missing_grades": ["G3 Regular"]}
+        self.assertTrue(InventoryWindow.confirm_rate_card_exists(None, "12 X 24"))
+        self.assertIn("Missing rates: G3 Regular", ask.call_args.args[1])
+        self.assertIn("product rate override", ask.call_args.args[1])
 
 
 if __name__ == "__main__":

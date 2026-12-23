@@ -130,8 +130,11 @@ def format_activity_details(activity) -> str:
     if action in {"Product Added", "Product Edited"}:
         name = data.get("name") or data.get("product_name")
         size = data.get("tile_size")
+        old_size = data.get("old_tile_size")
+        new_size = data.get("new_tile_size")
         return _join_sentences([
             f"{name} - {size}" if name and size else name or size,
+            f"Size changed from {old_size} to {new_size}" if old_size and new_size and old_size != new_size else None,
             f"Area/box: {data.get('area_per_box')} m2" if data.get("area_per_box") is not None else None,
             f"Pieces/box: {data.get('pieces_per_box')}" if data.get("pieces_per_box") is not None else None,
         ])

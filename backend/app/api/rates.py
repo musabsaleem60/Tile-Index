@@ -13,6 +13,7 @@ from app.schemas.common import (
     TileSizeCreate,
 )
 from app.services.audit import write_audit_log
+from app.services.tile_pricing import registered_tile_size
 
 
 router = APIRouter(prefix="/rates", tags=["rates"])
@@ -55,7 +56,7 @@ def size_status(
     db: Session = Depends(get_db),
     _: User = Depends(require_product_manager),
 ):
-    tile_size = tile_size.strip()
+    tile_size = registered_tile_size(db, tile_size.strip())
     size = db.get(TileSize, tile_size)
     active_rates = db.scalars(
         select(TileRate).where(
